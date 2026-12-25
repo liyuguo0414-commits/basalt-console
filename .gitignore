@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Build output
+desktop/build/
+desktop/dist/
+desktop/edge-profile/
+*.spec.bak
+
+# Runtime data & logs
+*.log
+*.pid
+ui/backups/
+desktop/_backup*/
+*.bak*

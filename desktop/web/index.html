@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Basalt 控制台</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <span class="mark"></span>
+    <div>
+      <div class="title">Basalt 控制台</div>
+      <div class="sub" id="engineLine">正在连接引擎…</div>
+    </div>
+  </div>
+
+  <div class="pills">
+    <span class="pill" id="pillState" data-s="off"><i></i><span>离线</span></span>
+    <span class="pill ghost" id="pillModel">—</span>
+    <span class="pill ghost" id="pillCtx">—</span>
+    <span class="pill ghost" id="pillVram">—</span>
+  </div>
+
+  <div class="acts">
+    <button class="btn ghost" id="btnTest">测试链路</button>
+    <button class="btn ghost" id="btnRepair">一键修复</button>
+    <button class="btn ghost" id="btnDashboard">仪表盘</button>
+    <button class="btn ghost" id="btnFolder">模型目录</button>
+    <button class="btn ghost" id="btnDsh" title="打开 DeepSeek Harness 对话；没在运行会自动启动">DSH 对话</button>
+    <button class="btn accent" id="btnBench">跑 Benchmark</button>
+  </div>
+</header>
+
+<main class="grid">
+  <!-- ---------------------------------------------------------------- models -->
+  <section class="card models">
+    <div class="cardHead">
+      <div>
+        <h2>模型包</h2>
+        <p class="hint">选择要加载的量化版本。同一时刻只跑一个，切换需要重启引擎。</p>
+      </div>
+      <button class="btn tiny ghost" id="btnRefresh" title="重新扫描 models 目录">刷新</button>
+    </div>
+    <div class="packs" id="packs"></div>
+    <div class="loadBar">
+      <div class="loadInfo" id="loadInfo">—</div>
+      <div class="loadBtns">
+        <button class="btn ghost" id="btnStop" title="结束引擎进程，彻底空出显存；Codex 会暂时连不上">停止引擎</button>
+        <button class="btn primary" id="btnLoad">加载</button>
+      </div>
+    </div>
+
+    <div class="quick">
+      <div class="quickHead">快捷</div>
+      <div class="quickGrid">
+        <button class="btn ghost" id="btnDshQuick" title="打开 DeepSeek Harness 对话；没在运行会自动启动">DSH 对话</button>
+        <button class="btn ghost" id="btnCodex">Codex 桌面端</button>
+        <button class="btn ghost" id="btnMonitor">请求监控</button>
+        <button class="btn ghost" id="btnBenchResults">Benchmark 结果</button>
+        <button class="btn ghost" id="btnCfg" style="grid-column:1/-1">配置文件</button>
+      </div>
+      <div class="note">改端口 / 上下文 / 强度后按 Ctrl+S 直接保存并应用。</div>
+    </div>
+  </section>
+
+  <!-- -------------------------------------------------------------- settings -->
+  <section class="card settings">
+    <div class="cardHead">
+      <div>
+        <h2>运行参数</h2>
+        <p class="hint">保存后写进引擎配置与 Codex 配置；改上下文 / 精度 / 视觉需要重启引擎。</p>
+      </div>
+      <div class="switchWrap">
+        <span class="switchLab">懒加载</span>
+        <label class="switch" title="开启后引擎启动时不加载权重，Codex 发第一条消息时才载入">
+          <input type="checkbox" id="lazy">
+          <span></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="groupHead">
+        <label>上下文长度</label>
+        <output class="mono" id="ctxOut">512K</output>
+      </div>
+      <input type="range" id="ctx" min="4096" max="1048576" step="4096" value="524288">
+      <div class="chips" id="ctxChips">
+        <button data-v="32768">32K</button>
+        <button data-v="131072">128K</button>
+        <button data-v="262144">256K</button>
+        <button data-v="524288">512K</button>
+        <button data-v="1048576">1M</button>
+      </div>
+      <div class="note" id="ctxNote">—</div>
+    </div>
+
+    <div class="row2">
+      <div class="group">
+        <div class="groupHead"><label>思考强度</label><span class="tag" id="effortTag">high</span></div>
+        <div class="seg" id="effortSeg">
+          <button data-v="none">关闭</button>
+          <button data-v="low">低</button>
+          <button data-v="medium">中</button>
+          <button data-v="high">高</button>
+          <button data-v="xhigh">极高</button>
+        </div>
+        <div class="note">Codex 与引擎同时生效；关闭=直答，适合简单改动。</div>
+      </div>
+
+      <div class="group">
+        <div class="groupHead"><label>思考预算</label><span class="unit">tokens，0 = 自动</span></div>
+        <input class="num" type="number" id="budget" min="0" step="1024" value="0">
+        <div class="note">上限越大越能长推理，但会吃上下文。</div>
+      </div>
+    </div>
+
+    <div class="row2">
+      <div class="group">
+        <div class="groupHead"><label>并发槽位</label><span class="unit">max-running · 同时解码的请求数</span></div>
+        <select id="maxRunning">
+          <option value="1">1（默认，一次只跑一个请求）</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="6">6</option>
+          <option value="8">8</option>
+        </select>
+        <div class="note">多开的对话数量多于槽位时，超出的请求排队等空闲槽位。槽位越多，批处理窗口 / 共享缓冲占的显存越多；启动日志会写明实际给出几个槽位。改后需重启引擎生效。</div>
+      </div>
+    </div>
+
+    <div class="row3">
+      <div class="group">
+        <div class="groupHead"><label>KV 精度</label></div>
+        <select id="kv">
+          <option value="int8">int8（默认，省显存）</option>
+          <option value="nvfp4">nvfp4（更省，略损）</option>
+          <option value="q4_0">q4_0</option>
+          <option value="k8v4">k8v4</option>
+          <option value="k8v5">k8v5</option>
+          <option value="fp16">fp16（最准，双倍显存）</option>
+        </select>
+      </div>
+      <div class="group">
+        <div class="groupHead"><label>视觉</label></div>
+        <select id="vision">
+          <option value="dynamic">开（按需借用缓存）</option>
+          <option value="off">关</option>
+        </select>
+      </div>
+      <div class="group">
+        <div class="groupHead"><label>空闲卸载</label></div>
+        <select id="idle">
+          <option value="0">从不（常驻吃满显存）</option>
+          <option value="300">5 分钟</option>
+          <option value="900">15 分钟</option>
+          <option value="1800">30 分钟</option>
+          <option value="3600">1 小时</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row2">
+      <div class="group">
+        <div class="groupHead"><label>VRAM 预留</label><span class="unit">vram-reserve-mib · 不是显存上限</span></div>
+        <select id="vramReserve">
+          <option value="">默认（不写该项，由模型决定）</option>
+          <option value="256">256 MiB（Windows 下限）</option>
+          <option value="512">512 MiB</option>
+          <option value="1024">1024 MiB（1 GiB）</option>
+          <option value="1536">1536 MiB（1.5 GiB）</option>
+          <option value="2048">2048 MiB（2 GiB）</option>
+          <option value="3072">3072 MiB（3 GiB）</option>
+          <option value="4096">4096 MiB（4 GiB）</option>
+        </select>
+      </div>
+      <div class="group">
+        <div class="groupHead"><label>RAM 预留</label><span class="unit">ram-reserve-mib · 留给系统</span></div>
+        <select id="ramReserve">
+          <option value="">默认（不写该项，2048 MiB）</option>
+          <option value="0">0（关闭内存保护）</option>
+          <option value="1024">1024 MiB（1 GiB）</option>
+          <option value="2048">2048 MiB（2 GiB）</option>
+          <option value="3072">3072 MiB（3 GiB）</option>
+          <option value="4096">4096 MiB（4 GiB）</option>
+          <option value="8192">8192 MiB（8 GiB）</option>
+          <option value="16384">16384 MiB（16 GiB）</option>
+        </select>
+      </div>
+    </div>
+    <div class="note" id="reserveNote">VRAM 预留是引擎跑起来后<strong>保持空闲</strong>的显存（留给驱动、图形和临时缓冲），<strong>不是</strong>把可用显存限制成这个值；实际占用仍是「总显存 − 预留」内尽量吃满。RAM 预留是留给系统其余程序的内存，0 = 关闭内存保护。两项都写入 basalt_config.json 的 engine 段，保存后需点「重启引擎」生效。</div>
+
+    <div class="row2">
+      <div class="group">
+        <div class="groupHead"><label>监听端口</label><span class="unit">Basalt 用 8080，Strata 用 8090</span></div>
+        <input class="num" type="number" id="port" min="1024" max="65535" step="1">
+      </div>
+      <div class="group">
+        <div class="groupHead"><label>模型别名</label><span class="unit">Codex 发送的名字</span></div>
+        <input class="num wide" type="text" id="alias" spellcheck="false">
+      </div>
+    </div>
+
+    <details class="adv">
+      <summary>高级：采样与显存保护</summary>
+      <div class="row3">
+        <div class="group">
+          <div class="groupHead"><label>temperature</label><span class="unit">留空=模型默认</span></div>
+          <input class="num" type="text" id="temperature" placeholder="auto">
+        </div>
+        <div class="group">
+          <div class="groupHead"><label>top-p</label></div>
+          <input class="num" type="text" id="topP" placeholder="auto">
+        </div>
+        <div class="group">
+          <div class="groupHead"><label>top-k</label></div>
+          <input class="num" type="text" id="topK" placeholder="auto">
+        </div>
+      </div>
+      <div class="row3">
+        <div class="group">
+          <div class="groupHead"><label>answer-room</label><span class="unit">auto 或数字</span></div>
+          <input class="num" type="text" id="answerRoom" placeholder="auto">
+        </div>
+        <div class="group">
+          <div class="groupHead"><label>min-free-vram</label><span class="unit">MiB</span></div>
+          <input class="num" type="text" id="minFreeVram" placeholder="off">
+        </div>
+        <div class="group">
+          <div class="groupHead"><label>回滚</label><span class="unit">每次保存自动备份</span></div>
+          <button class="btn ghost wide" id="btnBackups">查看备份 / 还原</button>
+        </div>
+      </div>
+    </details>
+
+    <div class="saveBar">
+      <div class="dirty" id="dirtyNote">没有未保存的修改</div>
+      <div class="saveActs">
+        <button class="btn ghost" id="btnRestart" title="保持配置，只重新加载权重">重启引擎</button>
+        <button class="btn ghost" id="btnDiscard">放弃修改</button>
+        <button class="btn" id="btnSaveOnly">仅保存</button>
+        <button class="btn primary" id="btnApply">保存并应用</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ------------------------------------------------------------------ metrics -->
+<section class="metrics" id="metrics">
+  <div class="m">
+    <div class="k">解码速度</div>
+    <div class="v mono" id="mDec">—</div>
+    <div class="s" id="mDecSub">tok/s，上一轮请求</div>
+  </div>
+  <div class="m">
+    <div class="k">预填速度</div>
+    <div class="v mono" id="mPre">—</div>
+    <div class="s" id="mPreSub">tok/s，上一轮请求</div>
+  </div>
+  <div class="m">
+    <div class="k">显存</div>
+    <div class="v mono" id="mVram">—</div>
+    <div class="bar"><i id="mVramBar"></i></div>
+    <div class="s" id="mVramSub">—</div>
+  </div>
+  <div class="m">
+    <div class="k">内存</div>
+    <div class="v mono" id="mRam">—</div>
+    <div class="bar"><i id="mRamBar"></i></div>
+    <div class="s" id="mRamSub">—</div>
+  </div>
+  <div class="m">
+    <div class="k">CPU</div>
+    <div class="v mono" id="mCpu">—</div>
+    <div class="bar"><i id="mCpuBar"></i></div>
+    <div class="s" id="mCpuSub">—</div>
+  </div>
+  <div class="m">
+    <div class="k">运行时长 / 请求</div>
+    <div class="v mono" id="mUp">—</div>
+    <div class="s" id="mReq">—</div>
+  </div>
+</section>
+
+<!-- ------------------------------------------------------------------- codex -->
+<section class="card sessCard">
+  <div class="cardHead">
+    <div>
+      <h2>Codex 对话</h2>
+      <p class="hint">仅列未归档会话（与 Codex 桌面端一致），正在跑的置顶</p>
+    </div>
+    <div class="acts">
+      <button class="btn tiny ghost" id="btnSessRefresh">刷新</button>
+    </div>
+  </div>
+  <div class="sessList" id="sessList"><div class="sessEmpty">加载中…</div></div>
+</section>
+
+<!-- ---------------------------------------------------------------------- log -->
+<section class="card logCard">
+  <div class="cardHead">
+    <div>
+      <h2>引擎日志</h2>
+      <p class="hint" id="logPath">H:\basalt\serve_run.log</p>
+    </div>
+    <div class="acts">
+      <label class="check"><input type="checkbox" id="logFollow" checked><span>自动刷新</span></label>
+      <button class="btn tiny ghost" id="btnLogRefresh">刷新</button>
+    </div>
+  </div>
+  <pre class="log" id="log"></pre>
+</section>
+
+<div class="banner" id="banner" hidden></div>
+
+<!-- ------------------------------------------------------------------- modals -->
+<div class="modal" id="consoleModal" hidden>
+  <div class="sheet wide">
+    <div class="sheetHead">
+      <div>
+        <h3 id="consoleTitle">任务</h3>
+        <p class="hint" id="consoleSub">—</p>
+      </div>
+      <button class="x" data-close>×</button>
+    </div>
+    <pre class="console" id="consoleOut"></pre>
+    <div class="sheetFoot">
+      <span class="mono small" id="consoleState">—</span>
+      <span class="grow"></span>
+      <button class="btn ghost" id="btnConsoleCopy">复制</button>
+      <button class="btn" data-close>关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="benchModal" hidden>
+  <div class="sheet">
+    <div class="sheetHead">
+      <div>
+        <h3>Benchmark</h3>
+        <p class="hint">会先卸载服务模型把显存让出来，跑完可自动恢复；需要 1–10 分钟。</p>
+      </div>
+      <button class="x" data-close>×</button>
+    </div>
+    <div class="sheetBody">
+      <div class="group">
+        <div class="groupHead"><label>场景</label></div>
+        <div class="radios" id="benchModes">
+          <label><input type="radio" name="bmode" value="quick" checked><span><b>快速</b><em>16K 预填 + 三个对话样例，约 2 分钟</em></span></label>
+          <label><input type="radio" name="bmode" value="full"><span><b>完整</b><em>16K/32K/64K/128K 预填，约 6–10 分钟</em></span></label>
+          <label><input type="radio" name="bmode" value="community"><span><b>社区行</b><em>官方对比表的固定口径，可贴到社区榜</em></span></label>
+          <label><input type="radio" name="bmode" value="custom"><span><b>自定义</b><em>自己填预填深度，例如 8192,16384,131072</em></span></label>
+        </div>
+      </div>
+      <div class="row2">
+        <div class="group">
+          <div class="groupHead"><label>预填深度</label><span class="unit">tokens</span></div>
+          <input class="num wide" type="text" id="benchDepths" value="16384" spellcheck="false">
+        </div>
+        <div class="group">
+          <div class="groupHead"><label>附加参数</label><span class="unit">可留空</span></div>
+          <input class="num wide" type="text" id="benchExtra" placeholder="--spec 8 --no-grammar" spellcheck="false">
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" id="benchReload" checked><span>跑完自动重新加载模型</span></label>
+    </div>
+    <div class="sheetFoot">
+      <span class="mono small">basalt-bench.exe</span>
+      <span class="grow"></span>
+      <button class="btn" data-close>取消</button>
+      <button class="btn primary" id="benchStart">开始</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="backupModal" hidden>
+  <div class="sheet">
+    <div class="sheetHead">
+      <div>
+        <h3>配置备份</h3>
+        <p class="hint">每次保存前自动备份 4 个文件，最多保留 12 份。</p>
+      </div>
+      <button class="x" data-close>×</button>
+    </div>
+    <div class="sheetBody"><div class="backups" id="backups">加载中…</div></div>
+    <div class="sheetFoot"><span class="grow"></span><button class="btn" data-close>关闭</button></div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+window.addEventListener('error', function (e) {
+  var el = document.getElementById('engineLine');
+  if (el) el.textContent = 'JS 错误: ' + e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno;
+  document.title = 'ERR ' + e.message;
+});
+</script>
+<script src="/app.js"></script>
+</body>
+</html>
