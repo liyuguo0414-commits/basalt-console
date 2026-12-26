@@ -13,6 +13,8 @@
   - 并发槽位 `max-running`（1 / 2 / 3 / 4 / 6 / 8）
   - 显存预留 `vram-reserve-mib`、内存预留 `ram-reserve-mib`
   - 视觉编码器、专家常驻、磁盘/内存卸载、投机解码（drafter）等引擎参数
+  - **稠密模型高级面板**（面向 Muse-Glimmer 等 dense 模型）：投机解码 `spec`（0/8/16/32）、`drafter`（dflash2 / dmtp / mtp）、多卡 `gpu` / `gpuMode` / `gpuShare`、KV 池 `kvPool`、`prompt-cache`、`conversation-cache-mib`
+  - 保存时会保留配置中未被界面托管的字段，不再把 `gpu` 硬写回 `"0"`；非法取值（如 `gpu=abc`、`gpuMode=bogus`）会被拒绝
 - **保存并应用 / 重启引擎**：后台静默执行（不弹日志控制台窗口），失败时在页面提示输出末尾。
 - **模型列表**：扫描 `models/` 目录，显示构建/量化标签与占用。
 - **仪表盘 / 监控页**：打开 Basalt 自带的 Web 页面；会先校验 8080 端口上运行的确实是 Basalt 引擎，并用 `localhost` 源打开以避开浏览器 Service Worker 缓存干扰。

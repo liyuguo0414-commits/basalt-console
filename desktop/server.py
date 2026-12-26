@@ -564,6 +564,15 @@ def load_settings():
         "vramReserve": eng.get("vram-reserve-mib", s.get("vramReserve")),
         "ramReserve": eng.get("ram-reserve-mib", s.get("ramReserve")),
         "lazy": bool((cfg.get("server") or {}).get("lazy", s.get("lazy", False))),
+        # 稠密模型 / 通用高级项（写入 models[0]；None = 不写该项，用引擎默认）
+        "spec": entry.get("spec", s.get("spec")),
+        "drafter": entry.get("drafter", s.get("drafter")),
+        "gpu": entry.get("gpu", s.get("gpu")) or "0",
+        "gpuMode": entry.get("gpu-mode", s.get("gpuMode")),
+        "gpuShare": entry.get("gpu-share", s.get("gpuShare")),
+        "kvPool": entry.get("kv-pool", s.get("kvPool")),
+        "promptCache": entry.get("prompt-cache", s.get("promptCache")),
+        "convCache": entry.get("conversation-cache-mib", s.get("convCache")),
     }
     return out
 
@@ -932,6 +941,59 @@ def save_settings(body):
         raise ValueError("未知 vision 模式")
     if s.get("effort") not in EFFORT_CHOICES:
         raise ValueError("未知思考强度")
+
+    # 稠密模型 / 通用高级项：空 = 不写该项（引擎默认）
+    def _opt_int(sk, label, lo, hi):
+        v = s.get(sk)
+        if v in (None, ""):
+            s[sk] = None
+            return
+        try:
+            v = int(str(v).strip())
+        except Exception:
+            raise ValueError("%s 必须是整数" % label)
+        if not (lo <= v <= hi):
+            raise ValueError("%s 必须在 %d .. %d 之间" % (label, lo, hi))
+        s[sk] = v
+
+    _opt_int("spec", "投机解码 spec", 0, 256)
+    _opt_int("promptCache", "提示词缓存 prompt-cache", 0, 1024)
+    _opt_int("convCache", "对话缓存 conversation-cache-mib", 0, 1048576)
+    drafter = (s.get("drafter") or "").strip() or None
+    if drafter is not None and drafter not in ("mtp", "dflash2", "dmtp"):
+        raise ValueError("未知草稿器 drafter：%s" % drafter)
+    s["drafter"] = drafter
+    gpu = str(s.get("gpu") or "0").strip() or "0"
+    if not re.match(r"^(all|\d+(,\d+)*)$", gpu):
+        raise ValueError("显卡 gpu 只能是 all 或逗号分隔的编号，如 0 或 0,1")
+    s["gpu"] = gpu
+    gpu_mode = (s.get("gpuMode") or "").strip() or None
+    if gpu_mode is not None and gpu_mode not in ("peer", "split", "tensor", "pool"):
+        raise ValueError("未知多卡模式 gpu-mode：%s" % gpu_mode)
+    s["gpuMode"] = gpu_mode
+    gpu_share = str(s.get("gpuShare") or "").strip() or None
+    if gpu_share is not None and not re.match(r"^\d+(\.\d+)?(,\d+(\.\d+)?)*$", gpu_share):
+        raise ValueError("显卡配比 gpu-share 形如 3,1（每张卡一个正数）")
+    s["gpuShare"] = gpu_share
+    kv_pool = s.get("kvPool")
+    if kv_pool in (None, ""):
+        kv_pool = None
+    else:
+        kv_pool = str(kv_pool).strip()
+        low = kv_pool.lower()
+        if low in ("on", "true"):
+            kv_pool = True
+        elif low in ("off", "false"):
+            kv_pool = False
+        elif low == "full":
+            kv_pool = "full"
+        elif re.match(r"^\d+$", kv_pool):
+            kv_pool = int(kv_pool)
+        elif re.match(r"^\d+(\.\d+)?[km]$", low):
+            kv_pool = low
+        else:
+            raise ValueError("KV 池下限 kv-pool 只能是 on / full / 数字或 256k、1M")
+    s["kvPool"] = kv_pool
     pack_path = MODELS_DIR / (s.get("pack") or "")
     if not s.get("pack") or not pack_path.exists():
         raise ValueError("模型包不存在：%s" % s.get("pack"))
@@ -944,8 +1006,9 @@ def save_settings(body):
     # 调优项由命令行或手工写入）必须在保存时原样保留，否则每次“保存并应用”
     # 都会把调优结果抹掉。界面字段随后覆盖同名键，保证界面改动仍然生效。
     ui_managed = {
-        "alias", "model", "gpu", "kv", "max-context", "vision", "idle-unload",
-        "reasoning-effort", "reasoning-budget-tokens", "max-running",
+        "alias", "model", "gpu", "gpu-mode", "gpu-share", "kv", "max-context", "vision", "idle-unload",
+        "reasoning-effort", "reasoning-budget-tokens", "max-running", "spec", "drafter",
+        "kv-pool", "prompt-cache", "conversation-cache-mib",
         "temperature", "top-p", "top-k", "answer-room", "min-free-vram-mib",
     }
     old_models = cfg.get("models") or []
@@ -954,7 +1017,7 @@ def save_settings(body):
     entry.update({
         "alias": s["alias"],
         "model": "models/" + s["pack"],
-        "gpu": "0",
+        "gpu": s["gpu"],
         "kv": s["kv"],
         "max-context": s["context"],
         "vision": s["vision"],
@@ -966,6 +1029,13 @@ def save_settings(body):
         entry["reasoning-budget-tokens"] = s["reasoningBudget"]
     if s["maxRunning"] > 1:
         entry["max-running"] = s["maxRunning"]
+    # 投机解码 / 多卡 / KV 池 / 缓存：None 不写（用引擎默认）
+    for key, sk in (("spec", "spec"), ("drafter", "drafter"), ("gpu-mode", "gpuMode"),
+                    ("gpu-share", "gpuShare"), ("kv-pool", "kvPool"),
+                    ("prompt-cache", "promptCache"), ("conversation-cache-mib", "convCache")):
+        v = s.get(sk)
+        if v is not None:
+            entry[key] = v
     for key, sk in (("temperature", "temperature"), ("top-p", "topP"), ("top-k", "topK"),
                     ("answer-room", "answerRoom"), ("min-free-vram-mib", "minFreeVram")):
         v = s.get(sk)

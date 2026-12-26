@@ -230,6 +230,14 @@ function formValues() {
     minFreeVram: $('minFreeVram').value.trim() || null,
     vramReserve: $('vramReserve').value === '' ? null : Number($('vramReserve').value),
     ramReserve: $('ramReserve').value === '' ? null : Number($('ramReserve').value),
+    spec: $('spec').value === '' ? null : Number($('spec').value),
+    drafter: $('drafter').value || null,
+    gpu: $('gpu').value.trim() || '0',
+    gpuMode: $('gpuMode').value || null,
+    gpuShare: $('gpuShare').value.trim() || null,
+    kvPool: $('kvPool').value.trim() || null,
+    promptCache: $('promptCache').value.trim() || null,
+    convCache: $('convCache').value.trim() || null,
   };
 }
 
@@ -286,6 +294,30 @@ function fillForm(s) {
   $('port').value = t.port;
   $('alias').value = t.alias;
   $('lazy').checked = !!t.lazy;
+  {
+    const el = $('spec');
+    const sv = t.spec === null || t.spec === undefined || t.spec === '' ? '' : String(t.spec);
+    if (![...el.options].some(o => o.value === sv)) {
+      const o = document.createElement('option');
+      o.value = sv; o.textContent = sv === '' ? '默认（由包内 drafter 决定）' : sv + '（当前配置）';
+      el.appendChild(o);
+    }
+    el.value = sv;
+  }
+  for (const [id, v] of [['drafter', t.drafter], ['gpuMode', t.gpuMode]]) {
+    const el = $(id);
+    const sv = v === null || v === undefined ? '' : String(v);
+    if (![...el.options].some(o => o.value === sv)) {
+      const o = document.createElement('option');
+      o.value = sv; o.textContent = sv === '' ? '默认' : sv + '（当前配置）';
+      el.appendChild(o);
+    }
+    el.value = sv;
+  }
+  $('gpu').value = t.gpu || '0';
+  for (const [id, v] of [['gpuShare', t.gpuShare], ['kvPool', t.kvPool], ['promptCache', t.promptCache], ['convCache', t.convCache]]) {
+    $(id).value = v === null || v === undefined ? '' : v;
+  }
   for (const k of ['temperature', 'topP', 'topK', 'answerRoom', 'minFreeVram']) {
     $(k).value = t[k] === null || t[k] === undefined ? '' : t[k];
   }
@@ -585,7 +617,7 @@ function wire() {
     [...$('effortSeg').children].forEach(x => x.dataset.on = '0');
     b.dataset.on = '1'; $('effortTag').textContent = b.dataset.v; checkDirty();
   });
-  ['budget', 'maxRunning', 'kv', 'vision', 'idle', 'port', 'alias', 'lazy', 'temperature', 'topP', 'topK', 'answerRoom', 'minFreeVram', 'vramReserve', 'ramReserve']
+  ['budget', 'maxRunning', 'kv', 'vision', 'idle', 'port', 'alias', 'lazy', 'temperature', 'topP', 'topK', 'answerRoom', 'minFreeVram', 'vramReserve', 'ramReserve', 'spec', 'drafter', 'gpu', 'gpuMode', 'gpuShare', 'kvPool', 'promptCache', 'convCache']
     .forEach(id => { const el = $(id); el.oninput = checkDirty; el.onchange = checkDirty; });
 
   $('btnSaveOnly').onclick = saveOnly;
